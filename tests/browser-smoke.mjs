@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { chromium } from "playwright";
+import { chromium, webkit } from "playwright";
+const isWebKit=process.env.BREW_BROWSER==="webkit";
+const engine=isWebKit?webkit:chromium;
 const url="http://127.0.0.1:4173";
 const server=spawn(process.execPath,["node_modules/vite/bin/vite.js","preview","--host","127.0.0.1","--port","4173","--strictPort"],{stdio:"inherit"});
 let browser;
@@ -11,7 +13,8 @@ try{
   if(i===99)throw new Error("Preview not ready");
   await new Promise(r=>setTimeout(r,200));
  }
- browser=await chromium.launch({headless:true});
+ browser=await engine.launch({headless:true});
+ console.log("Browser engine:",engine.name(),browser.version());
  const context=await browser.newContext({viewport:{width:390,height:844}});
  const page=await context.newPage();
  const errors=[];page.on("pageerror",e=>errors.push(e.message));
@@ -91,7 +94,8 @@ try{
  assert.equal(await page.locator("[data-recipe-id]").nth(1).getAttribute("data-recipe-id"),initial[0]);
  await page.getByRole("button",{name:"기본 순서 복원",exact:true}).click();
  assert.equal(await page.locator("[data-recipe-id]").first().getAttribute("data-recipe-id"),initial[0]);
- // Mobile touch pointer drag via CDP (not just mouse in a narrow viewport).
+ // CDP touch gestures are Chromium-only; WebKit still runs the mouse/keyboard and tap tests.
+ if(!isWebKit){
  const touchPage=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
  try{
   await touchPage.goto(url);
@@ -112,6 +116,10 @@ try{
   assert.equal(await touchRows.nth(2).getAttribute("data-order-id"),firstId);
   assert.ok(await touchPage.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  }finally{await touchPage.close();}
+ }else{
+  const touch=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+  try{await touch.goto(url);await touch.locator('[data-recipe-id="tetsu-neo-2026"]').tap();await touch.getByRole("button",{name:"추출 시작",exact:true}).waitFor();assert.ok(await touch.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));}finally{await touch.close();}
+ }
  await page.locator('[data-recipe-id="tetsu-46"]').click();
  const temperature=page.locator(".water-temperature");
  assert.deepEqual(await temperature.locator("b").allTextContents(),["약배전 약 93℃","중배전 약 88℃","강배전 약 83℃"]);
@@ -277,6 +285,25 @@ try{
   await page.getByRole("button",{name:"드리퍼 분리 완료",exact:true}).click();
   await page.getByRole("button",{name:"이 단계 완료",exact:true}).waitFor();
  }finally{await tab.close();}
+ if(isWebKit){
+  // Native API smoke: no AudioContext or wakeLock mocking in this page.
+  const native=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+  native.on("pageerror",e=>errors.push(e.message));
+  try{
+   await native.goto(url);
+   await native.locator('[data-recipe-id="tetsu-neo-2026"]').tap();
+   console.log("Native WebKit API availability:",await native.evaluate(()=>({audioContext:typeof AudioContext,wakeLock:!!navigator.wakeLock,secure:isSecureContext})));
+   await native.getByRole("button",{name:"소리 확인",exact:true}).tap();
+   await native.waitForFunction(()=>/알림음: (켜짐|브라우저 미지원|소리 확인 버튼을 눌러 주세요)/.test(document.querySelector(".assist-status")?.textContent??""));
+   console.log("Native sound:",await native.locator(".assist-status").innerText());
+   await native.getByRole("button",{name:"추출 시작",exact:true}).tap();
+   await native.waitForFunction(()=>/화면 유지: (사용 중|브라우저 미지원|현재 사용 불가)/.test(document.querySelector(".assist-status")?.textContent??""));
+   console.log("Native wake lock:",await native.locator(".assist-status").innerText());
+   await native.getByRole("button",{name:"일시정지",exact:true}).tap();
+   await native.reload();
+   await native.getByRole("button",{name:"계속",exact:true}).waitFor();
+  }finally{await native.close();}
+ }
  assert.deepEqual(errors,[]);
  console.log("Browser smoke passed: catalog, search, variants, scaling, prep, tare, pause, manual completion, mobile width");
 }finally{await browser?.close();server.kill();}
