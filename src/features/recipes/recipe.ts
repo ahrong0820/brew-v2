@@ -28,7 +28,7 @@ export type Recipe = {
   temperature: { display: string; status: "verified" | "app-default" | "unknown" | "unreviewed" };
   grind: { original: string; references: Partial<Record<Grinder, GrindReference>>; externalReferences?: readonly ExternalGrindReference[] };
   recommendedRoast?: { display: string; source: Source };
-  timing: { targetSeconds: number; range?: { min: number; max: number }; note?: string };
+  timing: { targetSeconds: number; range?: { min: number; max: number }; minFinishSeconds?: number; note?: string };
   steps: readonly Step[]; notes: readonly string[]; sources: readonly Source[];
 };
 export type ScaledStep = Step & {
@@ -99,6 +99,10 @@ export function validateRecipe(r: Recipe): void {
     }
   }
   requireValid(end === r.timing.targetSeconds && total === r.water.brew, "Brew timeline/total mismatch");
+  if (r.timing.minFinishSeconds !== undefined) {
+    const lastStart = r.steps.filter(s=>!s.trigger).at(-1)?.start ?? Infinity;
+    requireValid(whole(r.timing.minFinishSeconds) && r.timing.minFinishSeconds >= lastStart && r.timing.minFinishSeconds <= r.timing.targetSeconds, "Invalid minimum finish time");
+  }
   requireValid(bypassCount === (r.water.bypass === undefined ? 0 : 1) && iceCount === (r.water.ice === undefined ? 0 : 1), "Missing/duplicate separate addition");
 }
 function scaleAmount(a: Amount, factor: number): Amount {
