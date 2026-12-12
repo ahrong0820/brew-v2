@@ -113,6 +113,8 @@ try{
  assert.equal(await page.locator(".timer + .brew-timeline").count(),1);
  assert.equal(await page.locator(".brew-timeline .timeline li").count(),10);
  assert.equal(await page.locator(".brew-timeline .timeline li.current").count(),1);
+ assert.equal(await page.locator(".timeline li[data-status=first]").count(),1);
+ assert.equal(await page.locator(".timeline li[data-status=upcoming]").count(),9);
  for(const viewport of [{width:390,height:844},{width:1280,height:900}]){
   await page.setViewportSize(viewport);
   const timerBox=await page.locator(".timer").boundingBox(),timelineBox=await page.locator(".brew-timeline").boundingBox();
@@ -165,13 +167,18 @@ try{
  assert.match(await page.locator(".active-step").innerText(),/40g/);
  assert.match(await page.locator(".active-step").innerText(),/저울 0g/);
  await page.clock.fastForward(12000);
+ assert.equal(await page.locator('.timeline [data-step-id="preheat"]').getAttribute("data-status"),"confirmed");
+ assert.equal(await page.locator('.timeline [data-step-id="prewater"]').getAttribute("data-status"),"elapsed");
+ assert.equal(await page.locator('.timeline [data-step-id="tare"]').getAttribute("data-status"),"current");
  assert.match(await page.locator(".active-step").innerText(),/원두 넣기/);
  await page.getByRole("button",{name:"일시정지",exact:true}).click();
  const paused=await page.getByRole("timer").innerText();
+ assert.equal(await page.locator(".timeline li[data-status=paused]").count(),1);
  await page.waitForFunction(()=>window.assistCounts.releases>0);
  await page.reload();
  await page.getByRole("button",{name:"계속",exact:true}).waitFor();
  await page.getByText("일시정지된 추출을 불러왔습니다.",{exact:false}).waitFor();
+ assert.equal(await page.locator(".timeline li[data-status=paused]").count(),1);
  assert.equal(await page.getByRole("timer").innerText(),paused);
  await page.clock.fastForward(30000);
  assert.equal(await page.getByRole("timer").innerText(),paused);
@@ -186,6 +193,7 @@ try{
  assert.match(await page.locator(".active-step").innerText(),/320g/);
  assert.match(await page.locator(".timer-status").innerText(),/추출 중/);
  await page.getByRole("button",{name:"추출 완료",exact:true}).click();
+ assert.equal(await page.locator(".timeline li.current .timeline-state").innerText(),"마무리 중");
  assert.match(await page.locator(".active-step").innerText(),/25~50g/);
  const finalTime=await page.getByRole("timer").innerText();
  await page.reload();
@@ -193,6 +201,8 @@ try{
  await page.getByText("이전 추출의 남은 마무리 단계를 진행해 주세요.",{exact:true}).waitFor();
  assert.equal(await page.getByRole("timer").innerText(),finalTime);
  await page.getByRole("button",{name:"물 추가 생략",exact:true}).click();
+ assert.equal(await page.locator(".timeline li[data-status=handled]").count(),1);
+ assert.equal(await page.locator(".timeline li.current").count(),0);
  await page.getByRole("heading",{name:"추출 완료",exact:true}).waitFor();
  assert.equal(await page.getByLabel("내 분쇄도",{exact:true}).isEnabled(),true);
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { recipes, filterRecipes, variants } from "../src/data/recipes/catalog.ts";
 import { createBrewPlan } from "../src/features/recipes/recipe.ts";
-import { initialClock, elapsedMs, seconds, start, pause, partition, timerView, finishExtraction, nextPost, formatTime } from "../src/features/timer/clock.ts";
+import { initialClock, elapsedMs, seconds, start, pause, partition, timerView, finishExtraction, nextPost, formatTime, timelineProgress } from "../src/features/timer/clock.ts";
 
 const get=id=>recipes.find(r=>r.id===id);
 test("UI catalog exposes all 18 unique audited recipes, never French press",()=>{
@@ -99,4 +99,35 @@ test("dripper search supports Korean and English aliases with filters",()=>{
  assert.ok(search("알파").includes("yong-light"));
  assert.ok(search("클레버","iced","clever").length>0);
  assert.ok(search("클레버","iced","clever").every(id=>get(id).style==="iced"&&get(id).brewer==="clever"));
+});
+
+test("timeline distinguishes upcoming, elapsed, active, paused, post and finished without auto completion",()=>{
+ const plan=createBrewPlan(get("jis-ver2-hot")),p=partition(plan);
+ const status=(c,t)=>timelineProgress(plan,c,t,[],[]);
+ const ready=initialClock();
+ assert.equal(status(ready,0).get(p.timed[0].id),"first");
+ assert.equal(status(ready,0).get(p.timed[1].id),"upcoming");
+ const running=start(ready,0);
+ assert.equal(status(running,70).get(p.timed[0].id),"elapsed");
+ assert.equal(status(running,70).get(p.timed[2].id),"current");
+ assert.equal(status(running,70).get(p.timed[3].id),"upcoming");
+ assert.equal(status(pause(running,70000),70).get(p.timed[2].id),"paused");
+ assert.equal(status(running,999).get(p.timed.at(-1).id),"current");
+ assert.equal(status(running,999).get(p.post[0].id),"upcoming");
+ const finishing=finishExtraction(running,plan,150000);
+ assert.ok(p.timed.every(s=>status(finishing,150).get(s.id)==="elapsed"));
+ assert.equal(status(finishing,150).get(p.post[0].id),"current");
+ const done=nextPost(finishing,plan);
+ assert.equal(status(done,150).get(p.post[0].id),"handled");
+ assert.equal(status(initialClock(),0).get(p.timed[0].id),"first");
+});
+test("timeline tracks confirmed prep and same-time instant actions independently",()=>{
+ const plan=createBrewPlan(get("yong-reverse-2-serving-hot")),p=partition(plan);
+ const ready=initialClock(),running=start(ready,0);
+ assert.equal(timelineProgress(plan,ready,0,[],[]).get(p.pre[0].id),"upcoming");
+ assert.equal(timelineProgress(plan,ready,0,[p.pre[0].id],[]).get(p.pre[0].id),"confirmed");
+ assert.equal(timelineProgress(plan,running,0,[p.pre[0].id],[]).get("prewater"),"due");
+ assert.equal(timelineProgress(plan,running,0,[p.pre[0].id],["prewater"]).get("prewater"),"confirmed");
+ assert.equal(timelineProgress(plan,running,12,[p.pre[0].id],[]).get("prewater"),"elapsed");
+ assert.equal(timelineProgress(plan,running,12,[p.pre[0].id],[]).get("tare"),"current");
 });

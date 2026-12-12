@@ -14,3 +14,18 @@
 
 /* Keep each water temperature condition together instead of wrapping in half a column. */
 .metrics .water-temperature.wide{grid-column:1/-1}.temperature-values{display:grid;gap:3px;margin-top:2px}.metrics .temperature-values b{line-height:1.45;word-break:keep-all;overflow-wrap:break-word}
+
+/* Timeline: retain the compact timer-adjacent list; use labels as well as color. */
+.timeline li.timeline-step{grid-template-columns:64px minmax(0,1fr);gap:8px;padding:9px 7px;align-items:start}
+.timeline-marker{display:flex;align-items:center;gap:5px;font-size:.78rem;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap;padding-top:2px}
+.timeline-dot{width:17px;height:17px;flex:0 0 17px;border:1px solid #a7ada4;border-radius:50%;display:grid;place-items:center;font-size:.68rem;line-height:1;color:var(--accent)}
+.timeline-content{min-width:0}.timeline-title{display:flex;align-items:baseline;justify-content:space-between;gap:4px 8px;flex-wrap:wrap}.timeline-title b{min-width:0;overflow-wrap:anywhere}
+.timeline-state{font-size:.72rem;font-weight:600;color:#68685f;white-space:nowrap}
+.timeline li.current{background:#e9eee5;border-radius:9px;box-shadow:inset 3px 0 var(--accent)}
+.timeline li.current .timeline-marker,.timeline li.current .timeline-state{color:var(--accent)}
+.timeline li.current .timeline-dot{border-color:var(--accent)}
+.timeline li.elapsed .timeline-title b,.timeline li.elapsed .timeline-marker{color:#74766e}
+.timeline li.elapsed .timeline-dot,.timeline li.confirmed .timeline-dot,.timeline li.handled .timeline-dot{background:#e7ebe4;border-color:#8c9b89}
+.timeline li.due .timeline-dot{border-color:#a37a38;color:#785f37}
+.timeline-note{font-size:.74rem;color:var(--muted);margin:10px 0 0}
+@media(max-width:360px){.timeline li.timeline-step{grid-template-columns:60px minmax(0,1fr);gap:6px;padding:8px 5px}.timeline-title{column-gap:5px}.timeline-state{font-size:.7rem}}

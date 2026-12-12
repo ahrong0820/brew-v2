@@ -37,3 +37,27 @@ export function formatTime(s:number) {
   return Math.floor(n/60)+":"+String(n%60).padStart(2,"0");
 }
 export function stepTime(s:ScaledStep) {return s.trigger==="before-extraction"?"준비":s.trigger==="after-extraction"?"추출 후":formatTime(s.start);}
+
+export type TimelineStatus = "upcoming"|"first"|"current"|"paused"|"elapsed"|"confirmed"|"due"|"handled";
+export function timelineProgress(plan:BrewPlan,c:Clock,elapsed:number,checked:readonly string[],instantChecked:readonly string[]):Map<string,TimelineStatus> {
+  const {pre,timed,post}=partition(plan);
+  const result=new Map<string,TimelineStatus>();
+  const active=timerView(plan,elapsed).active;
+  for(const s of pre) result.set(s.id,checked.includes(s.id)?"confirmed":"upcoming");
+  for(const s of timed){
+    let status:TimelineStatus="upcoming";
+    const instant=s.start===s.end;
+    if(instant&&instantChecked.includes(s.id))status="confirmed";
+    else if(c.phase==="post"||c.phase==="done")status="elapsed";
+    else if(c.phase==="ready"){
+      if(s.id===active?.id&&pre.every(p=>checked.includes(p.id)))status="first";
+    }else if(s.id===active?.id)status=c.phase==="paused"?"paused":"current";
+    else if(instant&&s.start===active?.start&&s.start<=elapsed)status="due";
+    else if(s.end<=elapsed)status="elapsed";
+    result.set(s.id,status);
+  }
+  for(const [i,s] of post.entries()){
+    result.set(s.id,c.phase==="done"||(c.phase==="post"&&i<c.postIndex)?"handled":c.phase==="post"&&i===c.postIndex?"current":"upcoming");
+  }
+  return result;
+}
