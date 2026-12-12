@@ -14,3 +14,5 @@
 
 /* Keep each water temperature condition together instead of wrapping in half a column. */
 .metrics .water-temperature.wide{grid-column:1/-1}.temperature-values{display:grid;gap:3px;margin-top:2px}.metrics .temperature-values b{line-height:1.45;word-break:keep-all;overflow-wrap:break-word}
+
+.timeline li.past{color:var(--muted)}.timeline li.past time{color:var(--muted)}.timeline-state{display:inline-block;margin-left:7px;font-size:.68rem;font-weight:500;color:var(--muted)}.timeline li.current .timeline-state{color:var(--accent);font-weight:650}
