@@ -12,7 +12,8 @@ try{
   await new Promise(r=>setTimeout(r,200));
  }
  browser=await chromium.launch({headless:true});
- const page=await browser.newPage({viewport:{width:390,height:844}});
+ const context=await browser.newContext({viewport:{width:390,height:844}});
+ const page=await context.newPage();
  const errors=[];page.on("pageerror",e=>errors.push(e.message));
  await page.addInitScript(()=>{
   window.assistCounts={requests:0,releases:0,tones:0};
@@ -208,7 +209,8 @@ try{
  await page.locator("[data-recipe-id]").first().waitFor();
  assert.equal(await page.locator("[data-recipe-id]").count(),18);
  // Two tabs share the same browser storage. Changes to unrelated fields must survive.
- const tab=await page.context().newPage();
+ const tab=await context.newPage();
+ tab.on("pageerror",e=>errors.push(e.message));
  try{
   await tab.goto(url);
   const id="tetsu-neo-2026";
@@ -220,6 +222,7 @@ try{
   await tab.getByLabel("내 분쇄도",{exact:true}).fill("9.6");
   await tab.getByRole("button",{name:"저장",exact:true}).click();
   await page.locator('[data-recipe-id="'+id+'"]').click();
+  await page.waitForFunction(()=>document.querySelector(".grind-main strong")?.textContent==="9.6");
   assert.equal(await page.locator(".grind-main strong").innerText(),"9.6");
   assert.notEqual(await page.locator(".detail-favorite").getAttribute("aria-pressed"),before);
   await page.getByLabel("내 분쇄도",{exact:true}).fill("9.8");
