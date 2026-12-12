@@ -4,7 +4,7 @@ import { createBrewPlan } from "./features/recipes/recipe.ts";
 import { inputSummary, brewInstruction, temperatureLines } from "./features/recipes/displayText.ts";
 import { dripperLabel, filterRecipes, recipes, variants } from "./data/recipes/catalog.ts";
 import type { RecipeFilter } from "./data/recipes/catalog.ts";
-import { finishExtraction, formatTime, initialClock, nextPost, partition, pause, seconds, start, stepTime, timerView } from "./features/timer/clock.ts";
+import { finishExtraction, formatTime, initialClock, nextPost, partition, pause, seconds, start, stepTime, timerView, timelineProgress } from "./features/timer/clock.ts";
 import { SESSION_KEY, PREFERENCES_KEY, defaultPreferences, parsePreferences, parseSession, saveSession, clearSession } from "./features/timer/session.ts";
 import type { Preferences, Session } from "./features/timer/session.ts";
 import { useWakeLock, useStageSound } from "./features/timer/useBrewAssist.ts";
@@ -111,6 +111,7 @@ function Brew({recipe,preferences,setPreferences,snapshot,onBack,onVariant,libra
   const plan=useMemo(()=>createBrewPlan(recipe,dose),[recipe,dose]);
   const {pre,timed,post}=partition(plan);
   const elapsed=seconds(clock,now),view=timerView(plan,elapsed);
+  const progress=timelineProgress(plan,clock,elapsed,checked,instantChecked);
   const ready=clock.phase==="ready",locked=!ready;
   const preReady=pre.every(s=>checked.includes(s.id));
   const siblings=variants(recipe);
@@ -183,7 +184,12 @@ function Brew({recipe,preferences,setPreferences,snapshot,onBack,onVariant,libra
           </div>
           {!ready&&view.overTarget&&(clock.phase==="running"||clock.phase==="paused")&&<p className="reference">목표 시간이 지나도 타이머는 계속됩니다. 레시피의 마무리 안내에 따라 종료해 주세요.</p>}
         </section>
-        <section className="panel brew-timeline" aria-labelledby="timeline-heading"><h2 id="timeline-heading">전체 타임라인</h2><ol className="timeline">{[...pre,...timed,...post].map(s=><li key={s.id} className={s.id===view.active?.id&&(ready||clock.phase==="running"||clock.phase==="paused")?"current":""}><time>{stepTime(s)}</time><div><b>{brewInstruction(s.label)}</b>{s.waterDelta!==undefined&&<small>+{s.waterDelta}g · 저울 {s.scaleTarget}g</small>}{s.actions.includes("tare")&&<small>저울 0g · 누적 물량 {s.actualBrewTotal}g</small>}{s.bypass!==undefined&&<small>{grams(s.bypass)}</small>}{s.ice!==undefined&&<small>{s.iceMinimum!==undefined?"최소 "+s.iceMinimum+"g":grams(s.ice)}</small>}<details><summary>안내</summary><p>{brewInstruction(s.cue)}</p></details></div></li>)}</ol></section>
+        <section className="panel brew-timeline" aria-labelledby="timeline-heading"><h2 id="timeline-heading">전체 타임라인</h2><ol className="timeline">{[...pre,...timed,...post].map(s=>{
+          const status=progress.get(s.id)??"upcoming";
+          const isCurrent=status==="current"||status==="paused"||status==="first";
+          const label=({upcoming:"예정",first:"첫 단계",current:s.trigger==="after-extraction"?"마무리 중":"진행 중",paused:"일시정지",elapsed:"지나감",confirmed:"확인 완료",due:"확인 대기",handled:"처리 완료"} as const)[status];
+          return <li key={s.id} data-step-id={s.id} data-status={status} className={"timeline-step "+status+(isCurrent&&status!=="current"?" current":"")} aria-current={isCurrent?"step":undefined}>
+          <div className="timeline-marker"><span className="timeline-dot" aria-hidden="true">{status==="confirmed"||status==="handled"?"✓":status==="elapsed"?"–":status==="paused"?"Ⅱ":status==="current"?"●":status==="due"?"!":""}</span><span>{stepTime(s)}</span></div><div className="timeline-content"><div className="timeline-title"><b>{brewInstruction(s.label)}</b><span className="timeline-state">{label}</span></div>{s.waterDelta!==undefined&&<small>+{s.waterDelta}g · 저울 {s.scaleTarget}g</small>}{s.actions.includes("tare")&&<small>저울 0g · 누적 물량 {s.actualBrewTotal}g</small>}{s.bypass!==undefined&&<small>{grams(s.bypass)}</small>}{s.ice!==undefined&&<small>{s.iceMinimum!==undefined?"최소 "+s.iceMinimum+"g":grams(s.ice)}</small>}<details><summary>안내</summary><p>{brewInstruction(s.cue)}</p></details></div></li>})}</ol><p className="timeline-note">지나간 단계는 타이머 기준이며, 실제 동작 완료를 뜻하지 않습니다.</p></section>
       </div>
       <div className="brew-side">
         <GrinderPanel plan={plan} grinder={grinder} setGrinder={setGrinder} disabled={locked} editDisabled={!ready&&clock.phase!=="done"} personal={library.grinds[recipe.id]?.[grinder]} onSave={n=>onGrind(recipe.id,grinder,n)}/>
