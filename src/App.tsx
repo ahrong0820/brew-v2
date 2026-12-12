@@ -1,8 +1,8 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import type { Amount, BrewPlan, Grinder, GrindReference, Recipe, ScaledStep } from "./features/recipes/recipe.ts";
 import { createBrewPlan } from "./features/recipes/recipe.ts";
 import { inputSummary, brewInstruction, temperatureLines } from "./features/recipes/displayText.ts";
-import { filterRecipes, recipes, variants } from "./data/recipes/catalog.ts";
+import { dripperLabel, filterRecipes, recipes, variants } from "./data/recipes/catalog.ts";
 import type { RecipeFilter } from "./data/recipes/catalog.ts";
 import { finishExtraction, formatTime, initialClock, nextPost, partition, pause, seconds, start, stepTime, timerView } from "./features/timer/clock.ts";
 import { SESSION_KEY, PREFERENCES_KEY, defaultPreferences, parsePreferences, parseSession, saveSession, clearSession } from "./features/timer/session.ts";
@@ -28,6 +28,13 @@ function SourceLinks({sources}:{sources:readonly Recipe["sources"][number][]}){
 function PersonalGrindEditor({grinder,value,disabled,onSave}:{grinder:Grinder;value:number|undefined;disabled:boolean;onSave:(n:number|null)=>boolean}){
   const [draft,setDraft]=useState(value===undefined?"":amount(value,grinder==="k-ultra-no-rub"));
   const [notice,setNotice]=useState("");
+  const savedText=value===undefined?"":amount(value,grinder==="k-ultra-no-rub");
+  const previousSaved=useRef(savedText);
+  useEffect(()=>{
+    const previous=previousSaved.current;
+    previousSaved.current=savedText;
+    if(previous!==savedText) setDraft(current=>current===previous?savedText:current);
+  },[savedText]);
   const parsed=parseGrindInput(grinder,draft);
   return <form className="personal-grind" onSubmit={e=>{e.preventDefault();if(disabled||parsed===null)return;if(onSave(parsed)){setDraft(amount(parsed,grinder==="k-ultra-no-rub"));setNotice("개인 분쇄도를 저장했습니다.");}else setNotice("저장 실패 · 브라우저 저장소를 확인하세요.");}}>
     <label htmlFor="personal-grind">내 분쇄도</label>
@@ -70,7 +77,6 @@ function Catalog({onSelect,library,onFavorite,libraryError,onOrder}:{onSelect:(r
       setNotice("레시피 순서를 저장했습니다.");
     }
   });
-  const dripper=(r:Recipe)=>r.tags?.includes("Hario Alpha")?"HARIO ALPHA":r.brewer==="other"&&r.tags?.includes("Steadfast")?"STEADFAST":({v60:"V60",neo:"HARIO NEO",clever:"MR. CLEVER",switch:"HARIO SWITCH","neo-switch":"HARIO NEO SWITCH",other:"기타 드리퍼"})[r.brewer];
   return <main className="shell catalog-shell"><header className="page-head"><div><span className="eyebrow">BREW DESK / 2.0</span><h1>레시피</h1></div><span className="count">{recipes.length}개</span></header>
     <section className="filters" aria-label="레시피 필터">
       <label className="sr-only" htmlFor="search">레시피 검색</label><input id="search" type="search" placeholder="레시피, 바리스타, 드리퍼 검색" value={filter.search} onChange={e=>setFilter({...filter,search:e.target.value})}/>
@@ -82,7 +88,7 @@ function Catalog({onSelect,library,onFavorite,libraryError,onOrder}:{onSelect:(r
     <p id="drag-instructions" className="drag-instructions">오른쪽 손잡이를 끌어 순서를 변경하세요.</p>
     <span className="sr-only" role="status">{notice}</span>
     <div className="recipe-list" ref={dnd.listRef}>{list.map(r=><div key={r.id} data-order-id={r.id} className={"recipe-item"+(dnd.drag===r.id?" dragging":"")+(dnd.target===r.id&&dnd.drag!==r.id?" drop-target":"")}>
-      <button type="button" className="recipe-card" data-recipe-id={r.id} onClick={()=>onSelect(r)}><span className="row-brewer">{dripper(r)}{r.style==="iced"&&!/ICE/i.test(r.name)?" · ICE":""}</span><h2>{r.name}</h2></button>
+      <button type="button" className="recipe-card" data-recipe-id={r.id} onClick={()=>onSelect(r)}><span className="row-brewer">{dripperLabel(r)}{r.style==="iced"&&!/ICE/i.test(r.name)?" · ICE":""}</span><h2>{r.name}</h2></button>
       <button type="button" className="favorite-star" aria-label={r.name+" 즐겨찾기"} aria-pressed={library.favorites.includes(r.id)} onClick={()=>onFavorite(r.id)}><svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor" aria-hidden="true"><path d="M12 21s-8.5-4.9-10.3-10.1C.3 6.8 3 3.4 6.8 3.4c2.2 0 4.1 1.1 5.2 3 1.1-1.9 3-3 5.2-3 3.8 0 6.5 3.4 5.1 7.5C20.5 16.1 12 21 12 21Z"/></svg></button>
       <span className="recipe-time" aria-label={"목표 시간 "+formatTime(r.timing.targetSeconds)}>{formatTime(r.timing.targetSeconds)}</span>
       <button type="button" className="order-handle" aria-label={r.name+" 드래그 이동"} aria-describedby="drag-instructions" disabled={list.length<2} onPointerDown={e=>dnd.start(e,r.id)} onPointerMove={dnd.move} onPointerUp={dnd.drop} onPointerCancel={dnd.cancel} onLostPointerCapture={dnd.cancel} onKeyDown={e=>dnd.keyboard(e,r.id)} onContextMenu={e=>e.preventDefault()}><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">{[6,12,18].map(y=><g key={y}><circle cx="9" cy={y} r="1.8"/><circle cx="15" cy={y} r="1.8"/></g>)}</svg></button>
@@ -101,6 +107,7 @@ function Brew({recipe,preferences,setPreferences,snapshot,onBack,onVariant,libra
   const [checked,setChecked]=useState<string[]>(snapshot?.checked??[]);
   const [instantChecked,setInstantChecked]=useState<string[]>(snapshot?.instantChecked??[]);
   const [storageOK,setStorageOK]=useState(true);
+  const [showRestore,setShowRestore]=useState(Boolean(snapshot));
   const plan=useMemo(()=>createBrewPlan(recipe,dose),[recipe,dose]);
   const {pre,timed,post}=partition(plan);
   const elapsed=seconds(clock,now),view=timerView(plan,elapsed);
@@ -119,8 +126,8 @@ function Brew({recipe,preferences,setPreferences,snapshot,onBack,onVariant,libra
     document.addEventListener("visibilitychange",tick);
     return ()=>{clearInterval(handle);document.removeEventListener("visibilitychange",tick);};
   },[clock.phase]);
-  const act=(fn:(n:number)=>void)=>{const n=Date.now();setNow(n);fn(n);};
-  const reset=()=>{setClock(initialClock());setChecked([]);setInstantChecked([]);setNow(Date.now());};
+  const act=(fn:(n:number)=>void)=>{setShowRestore(false);const n=Date.now();setNow(n);fn(n);};
+  const reset=()=>{setShowRestore(false);setClock(initialClock());setChecked([]);setInstantChecked([]);setNow(Date.now());};
   const goBack=()=>{if(ready||clock.phase==="done"||window.confirm("진행 중인 추출을 종료하고 목록으로 돌아갈까요?"))onBack();};
   const toggle=(id:string)=>setChecked(prev=>prev.includes(id)?prev.filter(x=>x!==id):[...prev,id]);
   const completionLabel=recipe.id.startsWith("jis-484-")?"드리퍼 분리 완료":recipe.id==="switch-devil"?"추출 종료":"추출 완료";
@@ -140,7 +147,13 @@ function Brew({recipe,preferences,setPreferences,snapshot,onBack,onVariant,libra
         <section className="panel timer" aria-label="추출 타이머"><div className="section-heading"><h2>추출 타이머</h2><span className="timer-status">{({ready:"준비",running:"추출 중",paused:"일시정지",post:"마무리 중",done:"완료"} as const)[clock.phase]}</span></div>
           <div className="assist-controls"><label><input type="checkbox" checked={preferences.keepAwake} onChange={e=>setPreferences(p=>({...p,keepAwake:e.target.checked}))}/>화면 유지</label><label><input type="checkbox" checked={preferences.sound} onChange={e=>setPreferences(p=>({...p,sound:e.target.checked}))}/>단계 알림음</label><button className="small-button" disabled={!preferences.sound} onClick={()=>void sound.unlock(true)}>소리 확인</button></div>
           <p className="assist-status" aria-live="polite">화면 유지: {({off:preferences.keepAwake?"추출 시작 시 켜짐":"꺼짐",requesting:"켜는 중",active:"사용 중",unsupported:"브라우저 미지원",unavailable:"현재 사용 불가 · 화면 설정 확인"})[wakeStatus]} · 알림음: {({off:"꺼짐",locked:"시작/계속 또는 소리 확인을 누르세요",ready:"켜짐",unsupported:"브라우저 미지원",unavailable:"소리 확인 버튼을 눌러 주세요"})[sound.status]}</p>
-          {snapshot&&<p className="reference">이전 추출을 이어서 진행합니다. 새로고침 중에도 시간은 계속 흘렀습니다(일시정지 중인 경우 제외). 알림음을 다시 켜려면 소리 확인 또는 계속을 누르세요.</p>}
+          {snapshot&&showRestore&&<p className="reference">{({
+            ready:"이전 추출 준비 상태를 불러왔습니다.",
+            running:"진행 중인 추출을 이어갑니다. 새로고침 중에도 시간이 흘렀습니다. 알림음은 소리 확인을 눌러 다시 켤 수 있습니다.",
+            paused:"일시정지된 추출을 불러왔습니다. 계속을 누르면 시간이 다시 흐릅니다.",
+            post:"이전 추출의 남은 마무리 단계를 진행해 주세요.",
+            done:"이전 추출이 완료되었습니다. 다시 추출을 누르면 새로 시작합니다."
+          } as const)[snapshot.clock.phase]}</p>}
           {!storageOK&&<p className="reference" role="alert">이 브라우저에서 추출 상태를 저장할 수 없습니다. 새로고침하면 복원되지 않을 수 있습니다.</p>}
           <div className="timer-face"><span className="eyebrow">{ready?"시작 전":clock.phase==="post"||clock.phase==="done"?"실제 추출 시간":"경과 시간"}</span><strong role="timer" aria-live="off">{formatTime(elapsed)}</strong><span>목표 {plan.timing.range?formatTime(plan.timing.range.min)+"~"+formatTime(plan.timing.range.max):formatTime(plan.timing.targetSeconds)}</span></div>
           <progress aria-label="목표 시간 진행률" max={plan.timing.targetSeconds} value={Math.min(elapsed,plan.timing.targetSeconds)}/>
@@ -153,13 +166,18 @@ function Brew({recipe,preferences,setPreferences,snapshot,onBack,onVariant,libra
           {clock.phase==="post"&&post[clock.postIndex]&&<div className="active-step" aria-live="polite"><span className="eyebrow">마무리 {clock.postIndex+1}/{post.length}</span><h3>{brewInstruction(post[clock.postIndex].label)}</h3><StepInfo step={post[clock.postIndex]} plan={plan}/></div>}
           {clock.phase==="done"&&<div className="active-step"><h3>추출 완료</h3><p>총 추출 시간 {formatTime(elapsed)} · 원두 {plan.dose}g</p></div>}
           {plan.timing.note&&<p className="muted">{brewInstruction(plan.timing.note)}</p>}
-          {(clock.phase==="running"||clock.phase==="paused")&&view.canFinish&&completionLabel==="추출 완료"&&<p className="muted">물이 다 빠지면 추출 완료를 누르세요.</p>}
+          {(clock.phase==="running"||clock.phase==="paused")&&<>
+            {plan.timing.minFinishSeconds!==undefined&&!view.canFinish&&<p className="muted">{formatTime(view.minFinish)}부터 드리퍼를 분리할 수 있습니다.</p>}
+            {view.canFinish&&completionLabel==="드리퍼 분리 완료"&&<p className="muted">마지막 푸어 후 40초~1분 사이에 드리퍼를 분리하고 완료를 누르세요.</p>}
+            {view.canFinish&&completionLabel==="추출 완료"&&<p className="muted">물이 다 빠지면 추출 완료를 누르세요.</p>}
+            {view.canFinish&&completionLabel==="추출 종료"&&<p className="muted">물이 다 빠지면 종료하세요. 잔수가 남아 있어도 3:00부터 종료할 수 있습니다.</p>}
+          </>}
           <div className="timer-buttons">
             {ready&&<button className="primary" disabled={!preReady} onClick={()=>{void sound.unlock();act(n=>setClock(c=>start(c,n)));}}>추출 시작</button>}
             {clock.phase==="running"&&<button className="secondary" onClick={()=>act(n=>setClock(c=>pause(c,n)))}>일시정지</button>}
             {clock.phase==="paused"&&<button className="secondary" onClick={()=>{void sound.unlock();act(n=>setClock(c=>start(c,n)));}}>계속</button>}
             {(clock.phase==="running"||clock.phase==="paused")&&<button className="primary" disabled={!view.canFinish} onClick={()=>act(n=>setClock(c=>finishExtraction(c,plan,n)))}>{completionLabel}</button>}
-            {clock.phase==="post"&&<><button className="primary" onClick={()=>setClock(c=>nextPost(c,plan))}>이 단계 완료</button>{post[clock.postIndex]?.bypass!==undefined&&optionalBypass.has(recipe.id)&&<button className="secondary" onClick={()=>setClock(c=>nextPost(c,plan))}>물 추가 생략</button>}</>}
+            {clock.phase==="post"&&<><button className="primary" onClick={()=>{setShowRestore(false);setClock(c=>nextPost(c,plan));}}>이 단계 완료</button>{post[clock.postIndex]?.bypass!==undefined&&optionalBypass.has(recipe.id)&&<button className="secondary" onClick={()=>{setShowRestore(false);setClock(c=>nextPost(c,plan));}}>물 추가 생략</button>}</>}
             {clock.phase==="done"&&<button className="primary" onClick={reset}>다시 추출</button>}
             {locked&&clock.phase!=="done"&&<button className="text-button" onClick={()=>{if(window.confirm("타이머를 초기화할까요?"))reset();}}>초기화</button>}
           </div>
@@ -177,12 +195,44 @@ function Brew({recipe,preferences,setPreferences,snapshot,onBack,onVariant,libra
 export function App(){
   const [snapshot,setSnapshot]=useState<Session|null>(()=>{try{return parseSession(sessionStorage.getItem(SESSION_KEY),recipes,Date.now());}catch{return null;}});
   const [recipe,setRecipe]=useState<Recipe|null>(()=>recipes.find(r=>r.id===snapshot?.recipeId)??null);
-  const [preferences,setPreferences]=useState<Preferences>(()=>{try{return parsePreferences(localStorage.getItem(PREFERENCES_KEY));}catch{return {...defaultPreferences};}});
-  useEffect(()=>{try{localStorage.setItem(PREFERENCES_KEY,JSON.stringify(preferences));}catch{}},[preferences]);
+  const [preferences,setPreferenceState]=useState<Preferences>(()=>{try{return parsePreferences(localStorage.getItem(PREFERENCES_KEY));}catch{return {...defaultPreferences};}});
   const [library,setLibrary]=useState<PersonalLibrary>(()=>{try{return parseLibrary(localStorage.getItem(LIBRARY_KEY),recipes);}catch{return emptyLibrary();}});
   const [libraryError,setLibraryError]=useState("");
-  const commitLibrary=(next:PersonalLibrary)=>{try{if(saveLibrary(localStorage,next)){setLibrary(next);setLibraryError("");return true;}}catch{}setLibraryError("개인 설정을 저장하지 못했습니다. 브라우저 저장소를 확인하세요.");return false;};
-  const libraryProps:LibraryProps={library,libraryError,onFavorite:id=>{commitLibrary(toggleFavorite(library,id));},onGrind:(id,g,n)=>commitLibrary(setPersonalGrind(library,id,g,n)),onOrder:ids=>commitLibrary(setRecipeOrder(library,ids,recipes))};
+  // Storage events only update local state; they must never write the old snapshot back.
+  useEffect(()=>{
+    const refresh=(key:string|null)=>{
+      try{
+        if(key===null||key===PREFERENCES_KEY)setPreferenceState(parsePreferences(localStorage.getItem(PREFERENCES_KEY)));
+        if(key===null||key===LIBRARY_KEY)setLibrary(parseLibrary(localStorage.getItem(LIBRARY_KEY),recipes));
+      }catch{}
+    };
+    const onStorage=(e:StorageEvent)=>{if(e.storageArea===localStorage)refresh(e.key);};
+    const onVisible=()=>{if(document.visibilityState==="visible")refresh(null);};
+    window.addEventListener("storage",onStorage);
+    document.addEventListener("visibilitychange",onVisible);
+    return ()=>{window.removeEventListener("storage",onStorage);document.removeEventListener("visibilitychange",onVisible);};
+  },[]);
+  const setPreferences:React.Dispatch<React.SetStateAction<Preferences>>=change=>{
+    let next=typeof change==="function"?change(preferences):change;
+    try{
+      const latest=parsePreferences(localStorage.getItem(PREFERENCES_KEY));
+      // Apply only fields changed by this interaction, retaining other tabs' edits.
+      next={grinder:next.grinder!==preferences.grinder?next.grinder:latest.grinder,sound:next.sound!==preferences.sound?next.sound:latest.sound,keepAwake:next.keepAwake!==preferences.keepAwake?next.keepAwake:latest.keepAwake};
+      localStorage.setItem(PREFERENCES_KEY,JSON.stringify(next));
+    }catch{}
+    setPreferenceState(next);
+  };
+  const commitLibrary=(change:(latest:PersonalLibrary)=>PersonalLibrary)=>{
+    try{
+      const next=change(parseLibrary(localStorage.getItem(LIBRARY_KEY),recipes));
+      if(saveLibrary(localStorage,next)){setLibrary(next);setLibraryError("");return true;}
+    }catch{}
+    setLibraryError("개인 설정을 저장하지 못했습니다. 브라우저 저장소를 확인하세요.");return false;
+  };
+  const libraryProps:LibraryProps={library,libraryError,onFavorite:id=>{
+    const desired=!library.favorites.includes(id);
+    commitLibrary(latest=>latest.favorites.includes(id)===desired?latest:toggleFavorite(latest,id));
+  },onGrind:(id,g,n)=>commitLibrary(latest=>setPersonalGrind(latest,id,g,n)),onOrder:ids=>commitLibrary(latest=>setRecipeOrder(latest,ids,recipes))};
   const select=(r:Recipe|null)=>{try{clearSession(sessionStorage);}catch{}setSnapshot(null);setRecipe(r);window.scrollTo({top:0,behavior:"instant"});};
   return recipe?<Brew {...libraryProps} key={recipe.id} recipe={recipe} preferences={preferences} setPreferences={setPreferences} snapshot={snapshot} onBack={()=>select(null)} onVariant={select}/>:<Catalog {...libraryProps} onSelect={select}/>;
 }

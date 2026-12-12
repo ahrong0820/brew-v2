@@ -64,3 +64,39 @@ test("every plan has an active timed step and safe manual completion",()=>{
   assert.equal(c.phase,"done");
  }
 });
+
+test("484 HOT and ICE enforce the documented 2:40 separation threshold without auto-ending",()=>{
+ for(const id of ["jis-484-15g-2026","jis-484-15g-2026-ice"]){
+  const plan=createBrewPlan(get(id));
+  assert.equal(plan.timing.minFinishSeconds,160);
+  assert.equal(plan.timing.targetSeconds,170);
+  const c=start(initialClock(),0);
+  for(const t of [120,159]){
+   assert.equal(timerView(plan,t).canFinish,false);
+   assert.equal(finishExtraction(c,plan,t*1000),c);
+  }
+  assert.equal(timerView(plan,160).canFinish,true);
+  assert.equal(finishExtraction(c,plan,160000).phase,partition(plan).post.length?"post":"done");
+  assert.equal(c.phase,"running");
+ }
+});
+test("other recipes preserve flexible manual drawdown and never force the target time",()=>{
+ for(const r of recipes.filter(r=>!r.id.startsWith("jis-484-"))){
+  const p=createBrewPlan(r),last=partition(p).timed.at(-1).start;
+  assert.equal(p.timing.minFinishSeconds,undefined);
+  assert.equal(timerView(p,last).canFinish,true);
+  if(last>0)assert.equal(timerView(p,last-1).canFinish,false);
+ }
+});
+test("dripper search supports Korean and English aliases with filters",()=>{
+ const search=(q,style="all",brewer="all")=>filterRecipes({search:q,style,brewer}).map(r=>r.id);
+ assert.deepEqual(search("클레버"),search("CLEVER"));
+ assert.deepEqual(search("스위치"),search("SWITCH"));
+ assert.deepEqual(search("네오"),search("NEO"));
+ assert.deepEqual(search("하리오"),search("HARIO"));
+ for(const r of recipes.filter(r=>["v60","neo","switch","neo-switch"].includes(r.brewer)||r.tags?.includes("Hario Alpha")))assert.ok(search("하리오").includes(r.id));
+ assert.ok(search("스테드패스트").includes("jis-484-15g-2026"));
+ assert.ok(search("알파").includes("yong-light"));
+ assert.ok(search("클레버","iced","clever").length>0);
+ assert.ok(search("클레버","iced","clever").every(id=>get(id).style==="iced"&&get(id).brewer==="clever"));
+});
