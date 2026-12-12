@@ -20,7 +20,8 @@ export function timerView(plan:BrewPlan, elapsed:number) {
     ?? timed.filter(s=>s.end>s.start).at(-1);
   const instants=active?timed.filter(s=>s.start===active.start&&s.end===s.start):[];
   const next=timed.find(s=>s.start>elapsed);
-  return {active,instants,next,overTarget:elapsed>=plan.timing.targetSeconds,canFinish:elapsed>=(timed.at(-1)?.start??Infinity)};
+  const minFinish = Math.max(timed.at(-1)?.start ?? Infinity, plan.timing.minFinishSeconds ?? 0);
+  return {active,instants,next,overTarget:elapsed>=plan.timing.targetSeconds,minFinish,canFinish:elapsed>=minFinish};
 }
 export function finishExtraction(c:Clock,plan:BrewPlan,now:number):Clock {
   if ((c.phase!=="running"&&c.phase!=="paused")||!timerView(plan,seconds(c,now)).canFinish) return c;
