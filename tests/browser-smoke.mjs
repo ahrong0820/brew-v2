@@ -94,6 +94,36 @@ try{
   assert.equal(await touchRows.nth(2).getAttribute("data-order-id"),firstId);
   assert.ok(await touchPage.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  }finally{await touchPage.close();}
+ // Two tabs share the same origin. Mutations must use the latest saved data.
+ const syncPage=await page.context().newPage();
+ try{
+  await syncPage.goto(url);
+  const otherFavorite=syncPage.locator('[data-order-id="tetsu-46"] .favorite-star');
+  await otherFavorite.click();
+  await page.waitForFunction(()=>document.querySelector('[data-order-id="tetsu-46"] .favorite-star').getAttribute("aria-pressed")==="true");
+  assert.equal(await star.getAttribute("aria-pressed"),"true");
+  await syncPage.locator('[data-recipe-id="tetsu-46"]').click();
+  await syncPage.getByLabel("내 분쇄도",{exact:true}).fill("8.2");
+  await syncPage.getByRole("button",{name:"저장",exact:true}).click();
+  await page.locator('[data-recipe-id="tetsu-46"]').click();
+  assert.equal(await page.locator(".grind-main strong").innerText(),"8.2");
+  await page.getByLabel("내 분쇄도",{exact:true}).fill("8.3");
+  await page.getByRole("button",{name:"저장",exact:true}).click();
+  await syncPage.waitForFunction(()=>document.querySelector(".grind-main strong").textContent==="8.3");
+  assert.equal(await syncPage.getByLabel("내 분쇄도",{exact:true}).inputValue(),"8.3");
+  await syncPage.getByLabel("화면 유지",{exact:true}).uncheck();
+  await page.waitForFunction(()=>[...document.querySelectorAll(".assist-controls label")].find(x=>x.textContent.includes("화면 유지")).querySelector("input").checked===false);
+  await page.getByLabel("단계 알림음",{exact:true}).uncheck();
+  await syncPage.waitForFunction(()=>[...document.querySelectorAll(".assist-controls label")].find(x=>x.textContent.includes("단계 알림음")).querySelector("input").checked===false);
+  await page.getByLabel("화면 유지",{exact:true}).check();
+  await page.getByLabel("단계 알림음",{exact:true}).check();
+  await page.locator(".personal-grind").getByRole("button",{name:"초기화",exact:true}).click();
+  await page.getByRole("button",{name:"← 레시피"}).click();
+  await page.locator('[data-order-id="tetsu-46"] .favorite-star').click();
+ }finally{await syncPage.close();}
+ await page.getByRole("searchbox",{name:"레시피 검색"}).fill("클레버");
+ assert.equal(await page.locator("[data-recipe-id]").count(),3);
+ await page.getByRole("searchbox",{name:"레시피 검색"}).fill("");
  await page.locator('[data-recipe-id="tetsu-46"]').click();
  const temperature=page.locator(".water-temperature");
  assert.deepEqual(await temperature.locator("b").allTextContents(),["약배전 약 93℃","중배전 약 88℃","강배전 약 83℃"]);
@@ -152,9 +182,23 @@ try{
  await page.locator(".preparation input[type=checkbox]").check();
  assert.equal(await page.getByRole("button",{name:"추출 시작",exact:true}).isEnabled(),true);
  await page.getByRole("button",{name:"← 레시피"}).click();
+ // 484 must not offer early separation before 2:40.
+ await page.locator('[data-recipe-id="jis-484-15g-2026"]').click();
+ await page.clock.install();
+ await page.getByRole("button",{name:"추출 시작",exact:true}).click();
+ await page.clock.fastForward(120000);
+ assert.ok(await page.getByRole("button",{name:"드리퍼 분리 완료",exact:true}).isDisabled());
+ await page.clock.fastForward(40000);
+ assert.ok(await page.getByRole("button",{name:"드리퍼 분리 완료",exact:true}).isEnabled());
+ await page.getByRole("button",{name:"드리퍼 분리 완료",exact:true}).click();
+ assert.match(await page.locator(".brew-timeline li.current").innerText(),/후가수/);
+ await page.getByRole("button",{name:"이 단계 완료",exact:true}).click();
+ assert.equal(await page.locator(".brew-timeline li.current").count(),0);
+ await page.reload();
+ await page.getByText("이전 추출 완료 기록을 복원했습니다.",{exact:true}).waitFor();
+ await page.getByRole("button",{name:"← 레시피"}).click();
  await page.locator('[data-recipe-id="yong-reverse-2-serving-hot"]').click();
  assert.equal(await page.getByRole("button",{name:"원두 1g 증가"}).count(),0);
- await page.clock.install();
  await page.locator(".preparation input[type=checkbox]").check();
  await page.getByRole("button",{name:"추출 시작",exact:true}).click();
  await page.waitForFunction(()=>window.assistCounts.requests>0);
