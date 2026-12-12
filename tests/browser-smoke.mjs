@@ -31,6 +31,23 @@ try{
   };
  });
  await page.goto(url);
+ // Check the actual served manifest and raster dimensions, without claiming OS installation.
+ const manifestUrl=await page.locator('link[rel="manifest"]').evaluate(e=>e.href);
+ const manifestResponse=await page.request.get(manifestUrl);
+ assert.ok(manifestResponse.ok());
+ const manifest=await manifestResponse.json();
+ assert.equal(manifest.display,"standalone");
+ assert.equal(new URL(manifest.start_url,manifestUrl).href,url+"/");
+ for(const icon of manifest.icons){
+  const asset=await page.request.get(new URL(icon.src,manifestUrl).href);
+  assert.ok(asset.ok());
+  const bytes=await asset.body(),size=Number(icon.sizes.split("x")[0]);
+  assert.equal(bytes.readUInt32BE(16),size);assert.equal(bytes.readUInt32BE(20),size);
+ }
+ const apple=await page.request.get(await page.locator('link[rel="apple-touch-icon"]').evaluate(e=>e.href));
+ assert.ok(apple.ok());assert.equal((await apple.body()).readUInt32BE(16),180);
+ assert.equal(await page.evaluate(async()=>navigator.serviceWorker?(await navigator.serviceWorker.getRegistrations()).length:0),0);
+ console.log("Online PWA manifest, icons and no service worker verified");
  await page.locator("[data-recipe-id]").first().waitFor();
  assert.equal(await page.locator("[data-recipe-id]").count(),18);
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
