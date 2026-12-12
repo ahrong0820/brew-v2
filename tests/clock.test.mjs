@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { recipes, filterRecipes, variants } from "../src/data/recipes/catalog.ts";
 import { createBrewPlan } from "../src/features/recipes/recipe.ts";
-import { initialClock, elapsedMs, seconds, start, pause, partition, timerView, finishExtraction, nextPost, formatTime } from "../src/features/timer/clock.ts";
+import { earliestFinish, timelineStatus, initialClock, elapsedMs, seconds, start, pause, partition, timerView, finishExtraction, nextPost, formatTime } from "../src/features/timer/clock.ts";
 
 const get=id=>recipes.find(r=>r.id===id);
 test("UI catalog exposes all 18 unique audited recipes, never French press",()=>{
@@ -63,4 +63,34 @@ test("every plan has an active timed step and safe manual completion",()=>{
   for(const s of post)c=nextPost(c,p);
   assert.equal(c.phase,"done");
  }
+});
+
+test("484 explicit 40-second minimum applies to HOT and ICE without changing target",()=>{
+ for(const id of ["jis-484-15g-2026","jis-484-15g-2026-ice"]){
+  const p=createBrewPlan(get(id)),c=start(initialClock(),0);
+  assert.equal(earliestFinish(p),160);
+  assert.equal(p.timing.targetSeconds,170);
+  assert.equal(finishExtraction(c,p,159999),c);
+  assert.notEqual(finishExtraction(c,p,160000),c);
+ }
+});
+test("dripper aliases match visible labels and retain filter constraints",()=>{
+ const search=(q,brewer="all")=>filterRecipes({search:q,style:"all",brewer});
+ for(const r of recipes.filter(r=>r.brewer==="switch"||r.brewer==="neo-switch"))assert.ok(search("스위치").includes(r));
+ for(const r of recipes.filter(r=>r.brewer==="clever"))assert.ok(search("클레버").includes(r));
+ for(const r of recipes.filter(r=>["v60","neo","switch","neo-switch"].includes(r.brewer)))assert.ok(search("하리오").includes(r));
+ assert.ok(search("알파").some(r=>r.id==="yong-light"));
+ assert.ok(search("스위치","clever").length===0);
+});
+test("timeline distinguishes preparation, elapsed timed steps and manual finishing",()=>{
+ const p=createBrewPlan(get("jis-ver2-ice")),parts=partition(p),c=start(initialClock(),0);
+ const [pre]=parts.pre,[first,second]=parts.timed,[post]=parts.post;
+ assert.equal(timelineStatus(pre,p,initialClock(),0,[],[]),"current");
+ assert.equal(timelineStatus(first,p,initialClock(),0,[],[]),"pending");
+ assert.equal(timelineStatus(first,p,c,40,[pre.id],[]),"past");
+ assert.equal(timelineStatus(second,p,c,40,[pre.id],[]),"current");
+ assert.equal(timelineStatus(post,p,c,40,[pre.id],[]),"pending");
+ const finished=finishExtraction(c,p,180000);
+ assert.equal(timelineStatus(post,p,finished,180,[pre.id],[]),"current");
+ assert.equal(timelineStatus(post,p,nextPost(finished,p),180,[pre.id],[]),"past");
 });

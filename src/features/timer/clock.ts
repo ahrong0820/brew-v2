@@ -14,13 +14,18 @@ export function pause(c:Clock,now:number):Clock {
 export function partition(plan:BrewPlan) {
   return {pre:plan.steps.filter(s=>s.trigger==="before-extraction"),timed:plan.steps.filter(s=>!s.trigger),post:plan.steps.filter(s=>s.trigger==="after-extraction")};
 }
+// Only impose a fixed minimum where the audited recipe explicitly requires a wait.
+export function earliestFinish(plan:BrewPlan):number {
+  const last=partition(plan).timed.at(-1)?.start??Infinity;
+  return plan.recipeId.startsWith("jis-484-")?Math.max(last,160):last;
+}
 export function timerView(plan:BrewPlan, elapsed:number) {
   const {timed}=partition(plan);
   const active = timed.find(s=>s.end>s.start && s.start<=elapsed && elapsed<s.end)
     ?? timed.filter(s=>s.end>s.start).at(-1);
   const instants=active?timed.filter(s=>s.start===active.start&&s.end===s.start):[];
   const next=timed.find(s=>s.start>elapsed);
-  return {active,instants,next,overTarget:elapsed>=plan.timing.targetSeconds,canFinish:elapsed>=(timed.at(-1)?.start??Infinity)};
+  return {active,instants,next,overTarget:elapsed>=plan.timing.targetSeconds,canFinish:elapsed>=earliestFinish(plan)};
 }
 export function finishExtraction(c:Clock,plan:BrewPlan,now:number):Clock {
   if ((c.phase!=="running"&&c.phase!=="paused")||!timerView(plan,seconds(c,now)).canFinish) return c;
@@ -36,3 +41,24 @@ export function formatTime(s:number) {
   return Math.floor(n/60)+":"+String(n%60).padStart(2,"0");
 }
 export function stepTime(s:ScaledStep) {return s.trigger==="before-extraction"?"준비":s.trigger==="after-extraction"?"추출 후":formatTime(s.start);}
+
+// Timed steps that have elapsed are "past", not verified physical actions.
+export function timelineStatus(step:ScaledStep,plan:BrewPlan,c:Clock,elapsed:number,checked:readonly string[],instantChecked:readonly string[]):"current"|"past"|"pending"{
+ const {pre,post}=partition(plan);
+ if(step.trigger==="before-extraction"){
+  if(checked.includes(step.id))return "past";
+  return c.phase==="ready"&&pre.find(s=>!checked.includes(s.id))?.id===step.id?"current":"pending";
+ }
+ if(step.trigger==="after-extraction"){
+  const index=post.findIndex(s=>s.id===step.id);
+  return c.phase==="done"||c.phase==="post"&&index<c.postIndex?"past":c.phase==="post"&&index===c.postIndex?"current":"pending";
+ }
+ if(c.phase==="post"||c.phase==="done")return "past";
+ if(c.phase==="ready"&&pre.some(s=>!checked.includes(s.id)))return "pending";
+ const view=timerView(plan,elapsed);
+ if(step.start===step.end){
+  if(instantChecked.includes(step.id)||step.start<elapsed)return "past";
+  return step.start===elapsed?"current":"pending";
+ }
+ return view.active?.id===step.id?"current":step.end<=elapsed?"past":"pending";
+}
