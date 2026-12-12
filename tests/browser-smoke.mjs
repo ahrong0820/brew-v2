@@ -170,6 +170,7 @@ try{
  await page.waitForFunction(()=>window.assistCounts.releases>0);
  await page.reload();
  await page.getByRole("button",{name:"계속",exact:true}).waitFor();
+ await page.getByText("일시정지된 추출을 불러왔습니다.",{exact:false}).waitFor();
  assert.equal(await page.getByRole("timer").innerText(),paused);
  await page.clock.fastForward(30000);
  assert.equal(await page.getByRole("timer").innerText(),paused);
@@ -188,6 +189,7 @@ try{
  const finalTime=await page.getByRole("timer").innerText();
  await page.reload();
  await page.getByRole("button",{name:"물 추가 생략",exact:true}).waitFor();
+ await page.getByText("이전 추출의 남은 마무리 단계를 진행해 주세요.",{exact:true}).waitFor();
  assert.equal(await page.getByRole("timer").innerText(),finalTime);
  await page.getByRole("button",{name:"물 추가 생략",exact:true}).click();
  await page.getByRole("heading",{name:"추출 완료",exact:true}).waitFor();
@@ -197,12 +199,54 @@ try{
  await page.getByLabel("화면 유지",{exact:true}).uncheck();
  await page.reload();
  await page.getByRole("heading",{name:"추출 완료",exact:true}).waitFor();
+ await page.getByText("이전 추출이 완료되었습니다.",{exact:false}).waitFor();
+ assert.equal(await page.getByText("진행 중인 추출을 이어갑니다.",{exact:false}).count(),0);
  assert.equal(await page.getByLabel("단계 알림음",{exact:true}).isChecked(),false);
  assert.equal(await page.getByLabel("화면 유지",{exact:true}).isChecked(),false);
  await page.getByRole("button",{name:"← 레시피"}).click();
  await page.reload();
  await page.locator("[data-recipe-id]").first().waitFor();
  assert.equal(await page.locator("[data-recipe-id]").count(),18);
+ // Two tabs share the same browser storage. Changes to unrelated fields must survive.
+ const tab=await page.context().newPage();
+ try{
+  await tab.goto(url);
+  const id="tetsu-neo-2026";
+  await tab.locator('[data-recipe-id="'+id+'"]').click();
+  const mainStar=page.locator('[data-order-id="'+id+'"] .favorite-star');
+  const before=await mainStar.getAttribute("aria-pressed");
+  await mainStar.click();
+  await tab.waitForFunction(({id,before})=>document.querySelector(".detail-favorite")?.getAttribute("aria-pressed")!==before,{id,before});
+  await tab.getByLabel("내 분쇄도",{exact:true}).fill("9.6");
+  await tab.getByRole("button",{name:"저장",exact:true}).click();
+  await page.locator('[data-recipe-id="'+id+'"]').click();
+  assert.equal(await page.locator(".grind-main strong").innerText(),"9.6");
+  assert.notEqual(await page.locator(".detail-favorite").getAttribute("aria-pressed"),before);
+  await page.getByLabel("내 분쇄도",{exact:true}).fill("9.8");
+  await page.getByRole("button",{name:"저장",exact:true}).click();
+  await tab.waitForFunction(()=>document.querySelector(".grind-main strong")?.textContent==="9.8");
+  await tab.waitForFunction(()=>document.querySelector("#personal-grind")?.value==="9.8");
+  await tab.getByLabel("단계 알림음",{exact:true}).check();
+  await page.waitForFunction(()=>[...document.querySelectorAll("label")].find(e=>e.textContent==="단계 알림음")?.querySelector("input")?.checked===true);
+  await page.getByLabel("화면 유지",{exact:true}).check();
+  await tab.waitForFunction(()=>[...document.querySelectorAll("label")].find(e=>e.textContent==="화면 유지")?.querySelector("input")?.checked===true);
+  await tab.reload();
+  await tab.getByText("이전 추출 준비 상태를 불러왔습니다.",{exact:true}).waitFor();
+  assert.equal(await tab.getByLabel("단계 알림음",{exact:true}).isChecked(),true);
+  assert.equal(await tab.getByLabel("화면 유지",{exact:true}).isChecked(),true);
+  await page.getByRole("button",{name:"← 레시피"}).click();
+  await page.getByRole("searchbox",{name:"레시피 검색"}).fill("클레버");
+  assert.ok(await page.locator("[data-recipe-id]").count()>=3);
+  await page.getByRole("searchbox",{name:"레시피 검색"}).fill("");
+  await page.locator('[data-recipe-id="jis-484-15g-2026"]').click();
+  await page.getByRole("button",{name:"추출 시작",exact:true}).click();
+  await page.clock.fastForward(159000);
+  assert.equal(await page.getByRole("button",{name:"드리퍼 분리 완료",exact:true}).isDisabled(),true);
+  await page.clock.fastForward(1000);
+  assert.equal(await page.getByRole("button",{name:"드리퍼 분리 완료",exact:true}).isEnabled(),true);
+  await page.getByRole("button",{name:"드리퍼 분리 완료",exact:true}).click();
+  await page.getByRole("button",{name:"이 단계 완료",exact:true}).waitFor();
+ }finally{await tab.close();}
  assert.deepEqual(errors,[]);
  console.log("Browser smoke passed: catalog, search, variants, scaling, prep, tare, pause, manual completion, mobile width");
 }finally{await browser?.close();server.kill();}
