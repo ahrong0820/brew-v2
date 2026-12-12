@@ -24,7 +24,8 @@ const brewerAliases: Record<Recipe["brewer"],string> = {
 function dripperSearch(r: Recipe): string {
   const label=dripperLabel(r);
   const aliases=label==="HARIO ALPHA"?"하리오 HARIO 알파 ALPHA":label==="STEADFAST"?"스테드패스트 STEADFAST":brewerAliases[r.brewer];
-  return [label,aliases,...(r.tags?.includes("Steadfast")?["스테드패스트 STEADFAST"]:[])].join(" ");
+  const tags=(r.tags??[]).join(" ");
+  return [label,aliases,...(/steadfast/i.test(tags)?["스테드패스트 STEADFAST"]:[]),...(/\bneo\b/i.test(tags)?["하리오 HARIO 네오 NEO"]:[]),...(/\balpha\b/i.test(tags)?["하리오 HARIO 알파 ALPHA"]:[]),...(/\bswitch\b/i.test(tags)?["스위치 SWITCH"]:[])].join(" ");
 }
 export function filterRecipes(filter: RecipeFilter): Recipe[] {
   const q = filter.search.trim().toLocaleLowerCase();
