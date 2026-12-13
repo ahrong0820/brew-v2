@@ -2,6 +2,10 @@
 
 독립형 Brew Desk 2.0 Vite/React 앱이다. 기존 `ahrong0820/brew`의 검증된 v2 소스에서 이전했다. 원본 레시피 및 계산, 저장 키는 유지한다.
 
+## 개발 인수인계
+
+새 GPT 계정 또는 개발자는 [AGENTS.md](AGENTS.md)를 먼저 읽는다. 기존 대화 없이 작업할 수 있도록 개발 범위, 레시피 검증, 분쇄도, 저장 키, 테스트·배포 절차와 제한 사항을 정리했다.
+
 ## 로컬 실행
 
 Node.js 22.13 이상:
@@ -13,8 +17,9 @@ npm run dev
 ```sh
 npm test
 npm run build
-npx playwright install chromium
+npx playwright install chromium webkit
 npm run test:browser
+BREW_BROWSER=webkit npm run test:browser
 ```
 
 직접 의존성과 전이 의존성은 package-lock.json으로 고정한다. npm ci로 재현 가능한 설치를 수행한다. 2026-12-12 보안 점검에서 Vite 8.0.13 및 Playwright 1.55.0 관련 높은 위험도 경고 두 패키지를 확인해 Vite 8.4.2 / Playwright 1.55.1로 갱신했다. 갱신된 CI 48892712713의 npm audit는 알려진 취약점 0개를 보고했다. 향후 CI에서 전체 및 운영 의존성 감사를 모두 수행하고 경고 발생 시 배포용 빌드 검증을 실패 처리한다. 이는 알려진 npm 취약점 기준이며 전체 앱 보안의 보증은 아니다.
@@ -37,7 +42,7 @@ npm run test:browser
 
 ## 검증 및 배포
 
-- `npm ci`, 전체/운영 의존성 감사, 단위 테스트, TypeScript 검사, Vite 빌드, Chromium 모바일 및 PC 스모크 테스트를 수행한다.
+- `npm ci`, 전체/운영 의존성 감사, 단위 테스트, TypeScript 검사, Vite 빌드, Chromium 모바일 및 PC 스모크 테스트와 WebKit 호환성 테스트를 수행한다.
 - GitHub Actions는 PR과 main에서 검증하고, main에서 모든 검증 성공 후에만 GitHub Pages에 배포한다.
 - 신규 저장소 `ahrong0820/brew-v2`의 Settings → Pages → Build and deployment → Source를 GitHub Actions로 지정한다.
 - 배포 URL: https://ahrong0820.github.io/brew-v2/
