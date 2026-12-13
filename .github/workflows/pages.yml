@@ -23,8 +23,12 @@ jobs:
       - run: npm audit --omit=dev --audit-level=low
       - run: npm test
       - run: npm run build
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps chromium webkit
       - run: npm run test:browser
+      - name: WebKit compatibility smoke
+        run: npm run test:browser
+        env:
+          BREW_BROWSER: webkit
       - name: Write deployment manifest
         run: node scripts/deployment.mjs
       - name: Upload validated build
